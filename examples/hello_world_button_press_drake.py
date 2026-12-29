@@ -6,11 +6,11 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 from pydrake.all import (
-    AddCompliantHydroelasticProperties, AddContactMaterial, AddRigidHydroelasticProperties,
-    AddMultibodyPlantSceneGraph, Box, CoulombFriction, Cylinder, DiagramBuilder, FixedOffsetFrame,
-    JacobianWrtVariable, LinearSpringDamper, Meshcat, MeshcatVisualizer, MeshcatVisualizerParams, MultibodyPlant,
-    Parser, PrismaticJoint, ProximityProperties, RigidTransform, RotationMatrix,
-    Simulator, SpatialInertia, UnitInertia,
+    AddCompliantHydroelasticProperties, AddContactMaterial,
+    AddMultibodyPlantSceneGraph, Box, CoulombFriction, DiagramBuilder,
+    JacobianWrtVariable, Meshcat, MeshcatVisualizer, MeshcatVisualizerParams, MultibodyPlant,
+    Parser, ProximityProperties, RigidTransform, RollPitchYaw, RotationMatrix,
+    Simulator,
 )
 from scipy.spatial.transform import Rotation
 
@@ -46,6 +46,16 @@ def add_arm(parser):
             if visual is not None and collision.attrib["filename"].lower().endswith(".stl"):
                 collision.set("filename", visual.attrib["filename"])
     return parser.AddModelsFromString(ET.tostring(root, encoding="unicode"), "urdf")[0]
+
+
+def add_button_world(parser, center, rotation, stiffness):
+    world = ET.parse(ROBOT / "button_press_world.sdf").getroot()
+    model = world.find("world/model")
+    pose = np.r_[center, RollPitchYaw(rotation).vector()]
+    model.find("pose").text = " ".join(str(value) for value in pose)
+    model.find("joint[@name='plunger_travel']/axis/dynamics/spring_stiffness").text = str(stiffness)
+    ET.register_namespace("drake", "http://drake.mit.edu")
+    return parser.AddModelsFromString(ET.tostring(world, encoding="unicode"), "sdf")[0]
 
 
 def simulate(spec, meshcat=None, *, joint_pair=None):
@@ -107,42 +117,12 @@ def simulate(spec, meshcat=None, *, joint_pair=None):
         center = alignment + (.002 + .004) * axis
     else:
         center = start + (spec.gap + .004) * axis
-    frame = plant.AddFrame(FixedOffsetFrame("fixture", plant.world_frame(), RigidTransform(R, center)))
-    button = plant.AddRigidBody(
-        "plunger", plant.AddModelInstance("button"),
-        SpatialInertia(.025, np.zeros(3), UnitInertia.SolidCylinder(.011, .008, [1., 0., 0.])),
-    )
-    slider = plant.AddJoint(PrismaticJoint("plunger_travel", frame, button.body_frame(),
-                                           [1., 0., 0.], 0., .009, 1.5))
-    cap_shape = Cylinder(.011, .008)
-    cap_pose = RigidTransform(RotationMatrix.MakeYRotation(np.pi / 2))
-    plastic = ProximityProperties()
-    AddRigidHydroelasticProperties(.003, plastic)
-    AddContactMaterial(plastic, dissipation=.2, friction=CoulombFriction(.6, .5))
-    cap = plant.RegisterCollisionGeometry(button, cap_pose, cap_shape, "cap", plastic)
-    plant.RegisterVisualGeometry(button, cap_pose, cap_shape, "cap", [.78, .12, .12, 1.])
-    bezel_pose = RigidTransform(R @ cap_pose.rotation(), center + .046 * axis)
-    bezel = Cylinder(.016, .032)
-    housing = plant.RegisterCollisionGeometry(plant.world_body(), bezel_pose, bezel, "bezel", plastic)
-    plant.RegisterVisualGeometry(plant.world_body(), bezel_pose, bezel, "bezel", [.32, .36, .40, 1.])
-    # Build the front collar as an open sleeve around the sliding red cap.
-    # It joins the rear housing without obscuring the cap during its stroke.
-    fixture_geometry = {housing}
-    for i in range(24):
-        angle = 2 * np.pi * i / 24
-        ring_rotation = RotationMatrix.MakeXRotation(angle)
-        offset = ring_rotation @ np.array([.017, .0146, 0.])
-        ring_pose = RigidTransform(R @ ring_rotation, center + R @ offset)
-        shape = Box(.029, .0032, .004)
-        name = f"collar_{i}"
-        fixture_geometry.add(plant.RegisterCollisionGeometry(
-            plant.world_body(), ring_pose, shape, name, plastic))
-        plant.RegisterVisualGeometry(plant.world_body(), ring_pose, shape, name,
-                                     [.32, .36, .40, 1.])
-    plant.AddForceElement(LinearSpringDamper(
-        plant.world_body(), center - .06 * axis, button, np.zeros(3),
-        .06, spec.stiffness, 0.,
-    ))
+    fixture = add_button_world(parser, center, R, spec.stiffness)
+    button = plant.GetBodyByName("plunger", fixture)
+    slider = plant.GetJointByName("plunger_travel", fixture)
+    (cap,) = plant.GetCollisionGeometriesForBody(button)
+    housing = plant.GetBodyByName("housing", fixture)
+    fixture_geometry = set(plant.GetCollisionGeometriesForBody(housing))
     plant.set_penetration_allowance(.0005)
     plant.Finalize()
 
