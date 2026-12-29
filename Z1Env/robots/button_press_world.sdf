@@ -1,0 +1,721 @@
+<sdf version="1.9" xmlns:drake="http://drake.mit.edu">
+  <world name="button_press">
+    <model name="button_fixture">
+      <pose>0 0 0 0 0 0</pose>
+      <link name="housing">
+        <collision name="bezel">
+          <pose>0.046 0 0 0 1.5707963267948966 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.016</radius>
+              <length>0.032</length>
+            </cylinder>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="bezel">
+          <pose>0.046 0 0 0 1.5707963267948966 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.016</radius>
+              <length>0.032</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <!-- The collar forms an open sleeve around the moving cap. -->
+        <collision name="collar_0">
+          <pose>0.017 0.0146 0 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_0">
+          <pose>0.017 0.0146 0 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_1">
+          <pose>0.017 0.0141025170638 0.0037787580585 0.261799387799 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_1">
+          <pose>0.017 0.0141025170638 0.0037787580585 0.261799387799 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_2">
+          <pose>0.017 0.0126439708953 0.0073 0.523598775598 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_2">
+          <pose>0.017 0.0126439708953 0.0073 0.523598775598 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_3">
+          <pose>0.017 0.0103237590053 0.0103237590053 0.785398163397 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_3">
+          <pose>0.017 0.0103237590053 0.0103237590053 0.785398163397 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_4">
+          <pose>0.017 0.0073 0.0126439708953 1.0471975512 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_4">
+          <pose>0.017 0.0073 0.0126439708953 1.0471975512 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_5">
+          <pose>0.017 0.0037787580585 0.0141025170638 1.308996939 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_5">
+          <pose>0.017 0.0037787580585 0.0141025170638 1.308996939 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_6">
+          <pose>0.017 8.93992163378e-19 0.0146 1.57079632679 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_6">
+          <pose>0.017 8.93992163378e-19 0.0146 1.57079632679 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_7">
+          <pose>0.017 -0.0037787580585 0.0141025170638 1.83259571459 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_7">
+          <pose>0.017 -0.0037787580585 0.0141025170638 1.83259571459 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_8">
+          <pose>0.017 -0.0073 0.0126439708953 2.09439510239 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_8">
+          <pose>0.017 -0.0073 0.0126439708953 2.09439510239 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_9">
+          <pose>0.017 -0.0103237590053 0.0103237590053 2.35619449019 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_9">
+          <pose>0.017 -0.0103237590053 0.0103237590053 2.35619449019 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_10">
+          <pose>0.017 -0.0126439708953 0.0073 2.61799387799 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_10">
+          <pose>0.017 -0.0126439708953 0.0073 2.61799387799 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_11">
+          <pose>0.017 -0.0141025170638 0.0037787580585 2.87979326579 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_11">
+          <pose>0.017 -0.0141025170638 0.0037787580585 2.87979326579 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_12">
+          <pose>0.017 -0.0146 1.78798432676e-18 3.14159265359 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_12">
+          <pose>0.017 -0.0146 1.78798432676e-18 3.14159265359 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_13">
+          <pose>0.017 -0.0141025170638 -0.0037787580585 3.40339204139 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_13">
+          <pose>0.017 -0.0141025170638 -0.0037787580585 3.40339204139 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_14">
+          <pose>0.017 -0.0126439708953 -0.0073 3.66519142919 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_14">
+          <pose>0.017 -0.0126439708953 -0.0073 3.66519142919 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_15">
+          <pose>0.017 -0.0103237590053 -0.0103237590053 3.92699081699 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_15">
+          <pose>0.017 -0.0103237590053 -0.0103237590053 3.92699081699 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_16">
+          <pose>0.017 -0.0073 -0.0126439708953 4.18879020479 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_16">
+          <pose>0.017 -0.0073 -0.0126439708953 4.18879020479 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_17">
+          <pose>0.017 -0.0037787580585 -0.0141025170638 4.45058959259 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_17">
+          <pose>0.017 -0.0037787580585 -0.0141025170638 4.45058959259 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_18">
+          <pose>0.017 -2.68197649013e-18 -0.0146 4.71238898038 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_18">
+          <pose>0.017 -2.68197649013e-18 -0.0146 4.71238898038 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_19">
+          <pose>0.017 0.0037787580585 -0.0141025170638 4.97418836818 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_19">
+          <pose>0.017 0.0037787580585 -0.0141025170638 4.97418836818 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_20">
+          <pose>0.017 0.0073 -0.0126439708953 5.23598775598 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_20">
+          <pose>0.017 0.0073 -0.0126439708953 5.23598775598 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_21">
+          <pose>0.017 0.0103237590053 -0.0103237590053 5.49778714378 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_21">
+          <pose>0.017 0.0103237590053 -0.0103237590053 5.49778714378 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_22">
+          <pose>0.017 0.0126439708953 -0.0073 5.75958653158 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_22">
+          <pose>0.017 0.0126439708953 -0.0073 5.75958653158 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+        <collision name="collar_23">
+          <pose>0.017 0.0141025170638 -0.0037787580585 6.02138591938 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="collar_23">
+          <pose>0.017 0.0141025170638 -0.0037787580585 6.02138591938 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.029 0.0032 0.004</size>
+            </box>
+          </geometry>
+          <material>
+            <diffuse>0.32 0.36 0.40 1</diffuse>
+          </material>
+        </visual>
+      </link>
+      <link name="plunger">
+        <inertial>
+          <mass>0.025</mass>
+          <inertia>
+            <ixx>1.5125e-06</ixx>
+            <iyy>8.895833333333332e-07</iyy>
+            <izz>8.895833333333332e-07</izz>
+          </inertia>
+        </inertial>
+        <collision name="cap">
+          <pose>0 0 0 0 1.5707963267948966 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011</radius>
+              <length>0.008</length>
+            </cylinder>
+          </geometry>
+          <drake:proximity_properties>
+            <drake:rigid_hydroelastic />
+            <drake:mesh_resolution_hint>0.003</drake:mesh_resolution_hint>
+            <drake:hunt_crossley_dissipation>0.2</drake:hunt_crossley_dissipation>
+            <drake:mu_static>0.6</drake:mu_static>
+            <drake:mu_dynamic>0.5</drake:mu_dynamic>
+          </drake:proximity_properties>
+        </collision>
+        <visual name="cap">
+          <pose>0 0 0 0 1.5707963267948966 0</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011</radius>
+              <length>0.008</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <diffuse>0.78 0.12 0.12 1</diffuse>
+          </material>
+        </visual>
+      </link>
+      <joint name="world_mount" type="fixed">
+        <parent>world</parent>
+        <child>housing</child>
+      </joint>
+      <joint name="plunger_travel" type="prismatic">
+        <parent>housing</parent>
+        <child>plunger</child>
+        <axis>
+          <xyz>1 0 0</xyz>
+          <limit>
+            <lower>0</lower>
+            <upper>0.009</upper>
+            <effort>0</effort>
+          </limit>
+          <dynamics>
+            <damping>1.5</damping>
+            <spring_reference>0</spring_reference>
+            <spring_stiffness>900</spring_stiffness>
+          </dynamics>
+        </axis>
+      </joint>
+    </model>
+  </world>
+</sdf>
