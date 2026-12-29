@@ -71,3 +71,11 @@ simulation observation. Hardware transfer requires a calibrated force signal
 or independently validated estimate, and a fixture switch signal. The example
 does not connect to hardware. Its simulation gains and limits have not been
 validated on a real Z1.
+
+For a simplified press, add `--two-joints` to the Drake command. This locks
+J3–J6 and the gripper in the plant. J2 (shoulder pitch) drives the press and J1
+(base yaw) corrects lateral error. The fixture normal is aligned with the
+initial J2 tool tangent before the run. The plot marks the controller's first
+contact detection and the plunger's first switch-threshold crossing separately.
+The CSV records both event states alongside the two motor commands. It does not
+report constraint reaction torques at the locked joints.

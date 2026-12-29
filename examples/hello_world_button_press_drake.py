@@ -48,7 +48,7 @@ def add_arm(parser):
     return parser.AddModelsFromString(ET.tostring(root, encoding="unicode"), "urdf")[0]
 
 
-def simulate(spec, meshcat=None):
+def simulate(spec, meshcat=None, *, two_joints=False):
     builder = DiagramBuilder()
     plant, scene = AddMultibodyPlantSceneGraph(builder, DT / 2)
     parser = Parser(plant)
@@ -56,7 +56,8 @@ def simulate(spec, meshcat=None):
     arm = add_arm(parser)
     plant.WeldFrames(plant.world_frame(), plant.GetFrameByName("link0", arm))
     joints = [plant.GetJointByName(name, arm) for name in NAMES]
-    for joint in joints:
+    active = joints[:2] if two_joints else joints
+    for joint in active:
         plant.AddJointActuator(joint.name(), joint, 20.)
     # Set the gripper position once and keep it fixed during the rollout.
     gripper = plant.GetJointByName("jointGripper", arm)
@@ -91,6 +92,19 @@ def simulate(spec, meshcat=None):
     initial_pose = kin.EvalBodyPoseInWorld(kc, kin.GetBodyByName("tcp_link", ka))
     start = initial_pose @ probe_offset
     R = RotationMatrix.MakeZRotation(spec.yaw)
+    if two_joints:
+        # Align the fixture normal with J2's instantaneous tool travel.
+        # J1 can correct lateral motion. The fixture is fixed after setup.
+        jw = kin.world_frame()
+        jt = kin.CalcJacobianTranslationalVelocity(
+            kc, JacobianWrtVariable.kV, kin.GetFrameByName("tcp_link", ka),
+            probe_offset, jw, jw,
+        )[:, kin.GetJointByName("joint2", ka).velocity_start()]
+        direction = jt / np.linalg.norm(jt)
+        if direction @ initial_pose.rotation().matrix()[:, 0] < 0.:
+            direction = -direction
+        pitch = np.arctan2(-direction[2], direction[0])
+        R = R @ RotationMatrix.MakeYRotation(pitch)
     axis = R.matrix()[:, 0]
     center = start + (spec.gap + .004) * axis
     frame = plant.AddFrame(FixedOffsetFrame("fixture", plant.world_frame(), RigidTransform(R, center)))
@@ -140,11 +154,15 @@ def simulate(spec, meshcat=None):
     simulator = Simulator(diagram)
     context = plant.GetMyMutableContextFromRoot(simulator.get_mutable_context())
     gripper.Lock(context)
-    indices = [joint.velocity_start() for joint in joints]
-    motor_slots = [plant.GetJointActuatorByName(name, arm).input_start() for name in NAMES]
-    command = plant.get_actuation_input_port().FixValue(context, np.zeros(6))
+    if two_joints:
+        for joint in joints[2:]:
+            joint.Lock(context)
+    indices = [joint.velocity_start() for joint in active]
+    motor_slots = [plant.GetJointActuatorByName(joint.name(), arm).input_start()
+                   for joint in active]
+    command = plant.get_actuation_input_port().FixValue(context, np.zeros(len(active)))
     simulator.Initialize()
-    controller = ButtonController(start, axis, np.full(6, 20.))
+    controller = ButtonController(start, axis, np.full(len(active), 20.))
     reference_rotation = initial_pose.rotation().matrix()
     rows = []
     unintended_contact = False
@@ -155,6 +173,8 @@ def simulate(spec, meshcat=None):
         J = plant.CalcJacobianSpatialVelocity(
             context, JacobianWrtVariable.kV, tip.body_frame(), probe_offset, world, world
         )[:, indices]
+        if two_joints:
+            J[:3] = 0.  # Locked wrist orientation cannot track a separate target.
         contacts = plant.get_contact_results_output_port().Eval(context)
         button_force = np.zeros(3)
         for i in range(contacts.num_hydroelastic_contacts()):
@@ -177,10 +197,11 @@ def simulate(spec, meshcat=None):
         gravity = -plant.CalcGravityGeneralizedForces(context)[indices]
         tau = controller.step(DT, x @ probe_offset, error, J, velocity, gravity,
                               max(0., normal), travel >= spec.trip)
-        effort = np.empty(6)
+        effort = np.empty(len(active))
         effort[motor_slots] = tau
         command.GetMutableData().get_mutable_value().SetFromVector(effort)
-        rows.append(np.r_[tick * DT, travel, normal, tau, shear])
+        rows.append(np.r_[tick * DT, travel, normal, tau, shear,
+                          controller.phase == "press", travel >= spec.trip])
         simulator.AdvanceTo((tick + 1) * DT)
     if meshcat is not None:
         visualizer.StopRecording()
@@ -195,34 +216,47 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("z1-button-results"))
     parser.add_argument("--meshcat", action="store_true", help="Export offline 3D replays")
+    parser.add_argument("--two-joints", action="store_true", help="Drive J1 and J2, lock J3 through J6")
     args = parser.parse_args()
+    names = NAMES[:2] if args.two_joints else NAMES
     args.output.mkdir(parents=True, exist_ok=True)
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(3, len(FIXTURES), figsize=(12, 7), sharex="col")
     success = True
     for col, (name, fixture) in enumerate(FIXTURES.items()):
         meshcat = Meshcat() if args.meshcat else None
-        data, passed, unwanted = simulate(fixture, meshcat)
+        data, passed, unwanted = simulate(fixture, meshcat, two_joints=args.two_joints)
         if meshcat is not None:
             (args.output / f"{name}.html").write_text(meshcat.StaticHtml(), encoding="utf-8")
         np.savetxt(args.output / f"{name}.csv", data, delimiter=",", comments="",
-                   header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in NAMES) + ",shear_force_n")
+                   header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in names)
+                   + ",shear_force_n,press_phase,switch_in")
         t, travel, force = data[:, :3].T
         axes[0, col].set_title(f"{name}\n{'PASS' if passed else 'FAIL'}")
         axes[0, col].plot(t, travel * 1000)
         axes[0, col].axhline(fixture.trip * 1000, ls="--", color="gray")
         axes[1, col].plot(t, force, label="Normal")
-        axes[1, col].plot(t, data[:, -1], label="Shear", alpha=.8)
+        axes[1, col].plot(t, data[:, -3], label="Shear", alpha=.8)
         axes[1, col].axhline(12, ls="--", color="gray")
-        axes[2, col].plot(t, data[:, 3:9])
+        axes[2, col].plot(t, data[:, 3:3 + len(names)])
+        for column, label, color in ((-2, "Contact detected", "#b36b00"),
+                                     (-1, "Button in", "#168447")):
+            hits = np.flatnonzero(data[:, column])
+            if hits.size:
+                instant = t[hits[0]]
+                for ax in axes[:, col]:
+                    ax.axvline(instant, color=color, ls="--", lw=1)
+                axes[0, col].text(instant, .97 if column == -2 else .84, label,
+                                  color=color, fontsize=8, va="top",
+                                  transform=axes[0, col].get_xaxis_transform())
         axes[2, col].set_xlabel("Time (s)")
         print(f"{name}: {'PASS' if passed else 'FAIL'}, travel {travel.max()*1000:.2f} mm, "
               f"peak force {force.max():.2f} N, unintended contact={unwanted}")
         success &= passed
-    for row, label in enumerate(("Button travel (mm)", "Contact force (N)", "J1–J6 torque (N·m)")):
+    for row, label in enumerate(("Button travel (mm)", "Contact force (N)", "Commanded torque (N·m)")):
         axes[row, 0].set_ylabel(label)
     axes[1, -1].legend(fontsize=8)
-    axes[2, -1].legend(NAMES, fontsize=8, ncol=2)
+    axes[2, -1].legend(names, fontsize=8, ncol=2)
     fig.tight_layout()
     fig.savefig(args.output / "button-force-torque.png", dpi=170)
     return 0 if success else 1
