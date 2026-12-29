@@ -39,8 +39,10 @@ computed from the plunger's travel. The force measurement comes from Drake's
 probe-to-plunger contact, independent of the controller's torque command.
 
 Edit [button_press_world.sdf](Z1Env/robots/button_press_world.sdf) to change the
-fixture geometry, contact materials, or plunger travel. The example loads the
-Z1 from its URDF and sets the SDF model pose and spring stiffness for each case.
+fixture geometry, contact materials, or plunger travel.
+[button_press_scene.py](examples/button_press_scene.py) assembles the Z1 URDF,
+gripper pad, fixture pose, and Meshcat camera. The example runs the controller
+and exports the measurements.
 
 From the repository root:
 
