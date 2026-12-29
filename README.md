@@ -30,3 +30,38 @@ cmake .. -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_PYTHON_INTERFACE
 - Load the corresponding `.dae` file in Blender
 - Rotate the model by 90 degrees around the x-axis
 - Export the model as a `.obj` file
+### Drake button press with joint torque output
+
+The Drake example runs the fixed-base Z1 against three simulated spring-loaded
+buttons. It detects contact, uses normal-force feedback to adjust the press,
+holds until the switch has actuated, then retreats. The simulated switch is
+computed from the plunger's travel. The force measurement comes from Drake's
+probe-to-plunger contact, independent of the controller's torque command.
+
+From the repository root:
+
+```sh
+uv run --no-project --python 3.12 --with drake --with scipy --with matplotlib \
+  python examples/hello_world_button_press_drake.py --output z1-button-results --meshcat
+```
+
+Open `z1-button-results/button-force-torque.png` or the per-fixture Meshcat HTML
+replays. Each CSV records simulated time, button travel, contact force, and the
+six requested arm torques in **J1–J6 order, N·m**. Drake freezes the gripper joint
+and applies the six commands through the plant's actuation input. The original
+PyBullet example remains available.
+
+The controller math in `examples/button_force_control.py` uses NumPy and can be
+called from a separate hardware adapter. The Unitree low-level example sends
+six torques as the third argument to `setArmCmd(q, qd, tau)`, with the gripper
+handled separately. Verify encoder signs and offsets, the TCP and probe frames,
+gravity compensation, and the arm's position/velocity gain behavior before
+mapping this controller's torque output to that interface. Feeding simulated
+torques into an SDK loop that adds its own feedback changes the control law.
+
+This example exercises a simulation probe extension and uses convex hulls of
+the available OBJ geometry in place of STL collision meshes. Button force is a
+simulation observation. Hardware transfer requires a calibrated force signal
+or independently validated estimate, and a fixture switch signal. The example
+does not connect to hardware. Its simulation gains and limits have not been
+validated on a real Z1.

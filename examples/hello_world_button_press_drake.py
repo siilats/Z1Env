@@ -1,0 +1,193 @@
+"""Run Z1 button contact in Drake and export the measured forces and motor torques."""
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+import numpy as np
+from pydrake.all import (
+    AddMultibodyPlantSceneGraph, Box, CoulombFriction, DiagramBuilder, FixedOffsetFrame,
+    JacobianWrtVariable, LinearSpringDamper, Meshcat, MeshcatVisualizer, MeshcatVisualizerParams, MultibodyPlant,
+    Parser, PrismaticJoint, RigidTransform, RotationMatrix,
+    Simulator, SpatialInertia, Sphere, UnitInertia,
+)
+from scipy.spatial.transform import Rotation
+
+from button_force_control import ButtonController
+
+
+DT = .002
+NAMES = tuple(f"joint{i}" for i in range(1, 7))
+ROBOT = Path(__file__).resolve().parents[1] / "Z1Env" / "robots"
+
+
+@dataclass(frozen=True)
+class Fixture:
+    gap: float
+    stiffness: float
+    trip: float
+    yaw: float
+
+
+FIXTURES = {
+    "nominal": Fixture(.035, 240., .009, 0.),
+    "offset-stiff": Fixture(.053, 340., .011, .10),
+    "near-soft": Fixture(.022, 170., .013, -.08),
+}
+
+
+def add_arm(parser):
+    root = ET.parse(ROBOT / "z1.urdf").getroot()
+    for link in root.findall("link"):
+        visual = link.find("visual/geometry/mesh")
+        for collision in link.findall("collision/geometry/mesh"):
+            # Drake needs a supported format to construct the contact convex hull.
+            if visual is not None and collision.attrib["filename"].lower().endswith(".stl"):
+                collision.set("filename", visual.attrib["filename"])
+    return parser.AddModelsFromString(ET.tostring(root, encoding="unicode"), "urdf")[0]
+
+
+def simulate(spec, meshcat=None):
+    builder = DiagramBuilder()
+    plant, scene = AddMultibodyPlantSceneGraph(builder, DT / 2)
+    parser = Parser(plant)
+    parser.package_map().Add("robots", str(ROBOT))
+    arm = add_arm(parser)
+    plant.WeldFrames(plant.world_frame(), plant.GetFrameByName("link0", arm))
+    joints = [plant.GetJointByName(name, arm) for name in NAMES]
+    for joint in joints:
+        plant.AddJointActuator(joint.name(), joint, 20.)
+    # Set the gripper position once and keep it fixed during the rollout.
+    gripper = plant.GetJointByName("jointGripper", arm)
+    for joint, angle in zip(joints, [0., 1.1, -1.9, .8, 0., 0.]):
+        joint.set_default_angle(angle)
+
+    tip = plant.GetBodyByName("tcp_link", arm)
+    radius = .009
+    pose = RigidTransform()
+    probe_offset = np.array([.075, 0., 0.])
+    probe_pose = RigidTransform(probe_offset)
+    friction = CoulombFriction(.6, .5)
+    probe = plant.RegisterCollisionGeometry(tip, probe_pose, Sphere(radius), "probe", friction)
+    plant.RegisterVisualGeometry(tip, probe_pose, Sphere(radius), "probe", [.1, .75, .3, 1.])
+
+    # The nominal tool position for the fixed starting joint configuration
+    # comes from a separate kinematic plant (the simulation plant is not finalized yet).
+    kin = MultibodyPlant(DT / 2)
+    kp = Parser(kin)
+    kp.package_map().Add("robots", str(ROBOT))
+    ka = add_arm(kp)
+    kin.WeldFrames(kin.world_frame(), kin.GetFrameByName("link0", ka))
+    kin.Finalize()
+    kc = kin.CreateDefaultContext()
+    for joint in joints:
+        kin.GetJointByName(joint.name(), ka).set_angle(kc, joint.get_default_angle())
+    initial_pose = kin.EvalBodyPoseInWorld(kc, kin.GetBodyByName("tcp_link", ka))
+    start = initial_pose @ probe_offset
+    R = RotationMatrix.MakeZRotation(spec.yaw)
+    axis = R.matrix()[:, 0]
+    center = start + (spec.gap + radius + .006) * axis
+    frame = plant.AddFrame(FixedOffsetFrame("fixture", plant.world_frame(), RigidTransform(R, center)))
+    button = plant.AddRigidBody("plunger", plant.AddModelInstance("button"), SpatialInertia(.08, np.zeros(3), UnitInertia.SolidBox(.012, .055, .055)))
+    slider = plant.AddJoint(PrismaticJoint("plunger_travel", frame, button.body_frame(),
+                                           [1., 0., 0.], 0., .025, 1.5))
+    cap = plant.RegisterCollisionGeometry(button, pose, Box(.012, .055, .055), "cap", friction)
+    plant.RegisterVisualGeometry(button, pose, Box(.012, .055, .055), "cap", [.95, .5, .12, 1.])
+    plant.RegisterVisualGeometry(plant.world_body(), RigidTransform(R, center + .045 * axis),
+                                 Box(.025, .08, .08), "fixture", [.25, .3, .4, 1.])
+    plant.AddForceElement(LinearSpringDamper(
+        plant.world_body(), center - .06 * axis, button, np.zeros(3),
+        .06, spec.stiffness, 0.,
+    ))
+    plant.set_penetration_allowance(.0005)
+    plant.Finalize()
+
+    if meshcat is not None:
+        visualizer = MeshcatVisualizer.AddToBuilder(
+            builder, scene, meshcat, MeshcatVisualizerParams(publish_period=.02))
+        visualizer.StartRecording()
+    diagram = builder.Build()
+    simulator = Simulator(diagram)
+    context = plant.GetMyMutableContextFromRoot(simulator.get_mutable_context())
+    gripper.Lock(context)
+    indices = [joint.velocity_start() for joint in joints]
+    motor_slots = [plant.GetJointActuatorByName(name, arm).input_start() for name in NAMES]
+    command = plant.get_actuation_input_port().FixValue(context, np.zeros(6))
+    simulator.Initialize()
+    controller = ButtonController(start, axis, np.full(6, 20.))
+    reference_rotation = initial_pose.rotation().matrix()
+    rows = []
+    unintended_contact = False
+    for tick in range(round(7. / DT)):
+        x = plant.EvalBodyPoseInWorld(context, tip)
+        error = Rotation.from_matrix(reference_rotation @ x.rotation().matrix().T).as_rotvec()
+        world = plant.world_frame()
+        J = plant.CalcJacobianSpatialVelocity(
+            context, JacobianWrtVariable.kV, tip.body_frame(), probe_offset, world, world
+        )[:, indices]
+        contacts = plant.get_contact_results_output_port().Eval(context)
+        normal = 0.
+        for i in range(contacts.num_point_pair_contacts()):
+            info = contacts.point_pair_contact_info(i)
+            pair = info.point_pair()
+            if {pair.id_A, pair.id_B} == {probe, cap}:
+                force = info.contact_force()
+                normal += axis @ (force if info.bodyB_index() == button.index() else -force)
+            elif cap in (pair.id_A, pair.id_B):
+                unintended_contact = True
+        travel = slider.get_translation(context)
+        velocity = plant.GetVelocities(context)[indices]
+        gravity = -plant.CalcGravityGeneralizedForces(context)[indices]
+        tau = controller.step(DT, x @ probe_offset, error, J, velocity, gravity,
+                              max(0., normal), travel >= spec.trip)
+        effort = np.empty(6)
+        effort[motor_slots] = tau
+        command.GetMutableData().get_mutable_value().SetFromVector(effort)
+        rows.append(np.r_[tick * DT, travel, normal, tau])
+        simulator.AdvanceTo((tick + 1) * DT)
+    if meshcat is not None:
+        visualizer.StopRecording()
+        visualizer.PublishRecording()
+    result = np.asarray(rows)
+    passed = (controller.pressed and result[-1, 1] < .001
+              and result[:, 2].max() <= 12. and not unintended_contact)
+    return result, passed, unintended_contact
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("z1-button-results"))
+    parser.add_argument("--meshcat", action="store_true", help="Export offline 3D replays")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(3, len(FIXTURES), figsize=(12, 7), sharex="col")
+    success = True
+    for col, (name, fixture) in enumerate(FIXTURES.items()):
+        meshcat = Meshcat() if args.meshcat else None
+        data, passed, unwanted = simulate(fixture, meshcat)
+        if meshcat is not None:
+            (args.output / f"{name}.html").write_text(meshcat.StaticHtml(), encoding="utf-8")
+        np.savetxt(args.output / f"{name}.csv", data, delimiter=",", comments="",
+                   header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in NAMES))
+        t, travel, force = data[:, :3].T
+        axes[0, col].set_title(f"{name}\n{'PASS' if passed else 'FAIL'}")
+        axes[0, col].plot(t, travel * 1000)
+        axes[0, col].axhline(fixture.trip * 1000, ls="--", color="gray")
+        axes[1, col].plot(t, force)
+        axes[1, col].axhline(12, ls="--", color="gray")
+        axes[2, col].plot(t, data[:, 3:])
+        axes[2, col].set_xlabel("Time (s)")
+        print(f"{name}: {'PASS' if passed else 'FAIL'}, travel {travel.max()*1000:.2f} mm, "
+              f"peak force {force.max():.2f} N, unintended contact={unwanted}")
+        success &= passed
+    for row, label in enumerate(("Button travel (mm)", "Normal force (N)", "J1–J6 torque (N·m)")):
+        axes[row, 0].set_ylabel(label)
+    axes[2, -1].legend(NAMES, fontsize=8, ncol=2)
+    fig.tight_layout()
+    fig.savefig(args.output / "button-force-torque.png", dpi=170)
+    return 0 if success else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
