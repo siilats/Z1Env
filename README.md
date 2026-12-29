@@ -72,10 +72,13 @@ or independently validated estimate, and a fixture switch signal. The example
 does not connect to hardware. Its simulation gains and limits have not been
 validated on a real Z1.
 
-For a simplified press, add `--two-joints` to the Drake command. This locks
-J3–J6 and the gripper in the plant. J2 (shoulder pitch) drives the press and J1
-(base yaw) corrects lateral error. The fixture normal is aligned with the
-initial J2 tool tangent before the run. The plot marks the controller's first
-contact detection and the plunger's first switch-threshold crossing separately.
-The CSV records both event states alongside the two motor commands. It does not
-report constraint reaction torques at the locked joints.
+For a two-stage press, add `--joint-pair j2-j3` or `--joint-pair j1-j2`
+to the Drake command. All other joints are locked. The arm first aligns to
+a nominal 2 mm face gap, then presses the upright fixture along its horizontal
+axis. J2–J3 can correct height in the sagittal plane. J1–J2 use the near-horizontal
+tangent of the shoulder arc and can correct lateral alignment.
+
+The plot marks alignment completion, contact detection, and the first
+plunger switch-threshold crossing. The CSV also records the projected gap,
+tool height, and both motor commands. Locked-joint reaction torques are not
+included.

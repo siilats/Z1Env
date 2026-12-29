@@ -22,6 +22,9 @@ class ButtonController:
     offset: float = 0.
     desired_force: float = .5
     contact_elapsed: float = 0.
+    alignment_start: np.ndarray | None = None
+    alignment_progress: float = 0.
+    alignment_trim: np.ndarray = field(default_factory=lambda: np.zeros(3), init=False)
     previous_tau: np.ndarray | None = field(default=None, init=False)
 
     def step(self, dt, position, orientation_error, jacobian, velocity,
@@ -30,6 +33,16 @@ class ButtonController:
         self.force += min(1., dt / .02) * (measured_force - self.force)
         twist = jacobian @ velocity
         n = self.axis
+        if self.phase == "align":
+            self.alignment_progress = min(1., self.alignment_progress + dt / 1.4)
+            error = self.start - position
+            axial = n @ error
+            lateral = error - axial * n
+            if (self.alignment_progress == 1. and abs(axial) < .0007
+                    and np.linalg.norm(lateral) < .004):
+                self.phase = "approach"
+                self.elapsed = 0.
+
         if self.phase == "approach":
             self.offset = min(.095, self.offset + .045 * dt)
             if self.force >= .35:
@@ -54,10 +67,18 @@ class ButtonController:
                 self.offset = np.clip(self.offset + trim * dt, 0., .095)
 
         if self.phase == "retreat":
-            self.offset = max(0., self.offset - .065 * dt)
+            travel = 0. if self.alignment_start is None else n @ (self.start - self.alignment_start)
+            self.offset = max(-travel, self.offset - .065 * dt)
+            if self.alignment_start is not None:
+                self.alignment_trim *= max(0., 1. - dt / .25)
 
-        position_error = self.start + self.offset * n - position
-        force = 450. * position_error - 35. * twist[3:]
+        target = self.start + self.offset * n
+        if self.phase == "align":
+            target = self.alignment_start + self.alignment_progress * (self.start - self.alignment_start)
+        position_error = target - position
+        if self.phase == "align":
+            self.alignment_trim = np.clip(self.alignment_trim + 500. * position_error * dt, -12., 12.)
+        force = 450. * position_error - 35. * twist[3:] + self.alignment_trim
         normal = n @ force
         force += (np.clip(normal, -22., 10.) - normal) * n
         moment = 8. * orientation_error - 1.4 * twist[:3]

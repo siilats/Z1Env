@@ -48,7 +48,7 @@ def add_arm(parser):
     return parser.AddModelsFromString(ET.tostring(root, encoding="unicode"), "urdf")[0]
 
 
-def simulate(spec, meshcat=None, *, two_joints=False):
+def simulate(spec, meshcat=None, *, joint_pair=None):
     builder = DiagramBuilder()
     plant, scene = AddMultibodyPlantSceneGraph(builder, DT / 2)
     parser = Parser(plant)
@@ -56,12 +56,16 @@ def simulate(spec, meshcat=None, *, two_joints=False):
     arm = add_arm(parser)
     plant.WeldFrames(plant.world_frame(), plant.GetFrameByName("link0", arm))
     joints = [plant.GetJointByName(name, arm) for name in NAMES]
-    active = joints[:2] if two_joints else joints
+    active = joints if joint_pair is None else [joints[i] for i in joint_pair]
+    two_joints = joint_pair is not None
     for joint in active:
         plant.AddJointActuator(joint.name(), joint, 20.)
     # Set the gripper position once and keep it fixed during the rollout.
     gripper = plant.GetJointByName("jointGripper", arm)
-    for joint, angle in zip(joints, [0., 1.1, -1.9, .8, 0., 0.]):
+    angles = [.025, .51 - spec.gap / .37, -1.9, 1.39, 0., 0.] if two_joints else [0., 1.1, -1.9, .8, 0., 0.]
+    if joint_pair == (1, 2):
+        angles[0] = 0.
+    for joint, angle in zip(joints, angles):
         joint.set_default_angle(angle)
 
     tip = plant.GetBodyByName("tcp_link", arm)
@@ -91,22 +95,17 @@ def simulate(spec, meshcat=None, *, two_joints=False):
         kin.GetJointByName(joint.name(), ka).set_angle(kc, joint.get_default_angle())
     initial_pose = kin.EvalBodyPoseInWorld(kc, kin.GetBodyByName("tcp_link", ka))
     start = initial_pose @ probe_offset
-    R = RotationMatrix.MakeZRotation(spec.yaw)
-    if two_joints:
-        # Align the fixture normal with J2's instantaneous tool travel.
-        # J1 can correct lateral motion. The fixture is fixed after setup.
-        jw = kin.world_frame()
-        jt = kin.CalcJacobianTranslationalVelocity(
-            kc, JacobianWrtVariable.kV, kin.GetFrameByName("tcp_link", ka),
-            probe_offset, jw, jw,
-        )[:, kin.GetJointByName("joint2", ka).velocity_start()]
-        direction = jt / np.linalg.norm(jt)
-        if direction @ initial_pose.rotation().matrix()[:, 0] < 0.:
-            direction = -direction
-        pitch = np.arctan2(-direction[2], direction[0])
-        R = R @ RotationMatrix.MakeYRotation(pitch)
+    R = RotationMatrix.MakeZRotation(0. if two_joints else spec.yaw)
     axis = R.matrix()[:, 0]
-    center = start + (spec.gap + .004) * axis
+    alignment = start
+    if two_joints:
+        # At this shoulder angle, J2 moves the tool horizontally to first order.
+        kin.GetJointByName("joint1", ka).set_angle(kc, 0.)
+        kin.GetJointByName("joint2", ka).set_angle(kc, .51)
+        alignment = kin.EvalBodyPoseInWorld(kc, kin.GetBodyByName("tcp_link", ka)) @ probe_offset
+        center = alignment + (.002 + .004) * axis
+    else:
+        center = start + (spec.gap + .004) * axis
     frame = plant.AddFrame(FixedOffsetFrame("fixture", plant.world_frame(), RigidTransform(R, center)))
     button = plant.AddRigidBody(
         "plunger", plant.AddModelInstance("button"),
@@ -147,6 +146,9 @@ def simulate(spec, meshcat=None, *, two_joints=False):
     plant.Finalize()
 
     if meshcat is not None:
+        if two_joints:
+            meshcat.SetCameraPose(center + np.array([-.11, -.27, .11]),
+                                  center + np.array([-.018, 0., 0.]))
         visualizer = MeshcatVisualizer.AddToBuilder(
             builder, scene, meshcat, MeshcatVisualizerParams(publish_period=.02))
         visualizer.StartRecording()
@@ -155,18 +157,23 @@ def simulate(spec, meshcat=None, *, two_joints=False):
     context = plant.GetMyMutableContextFromRoot(simulator.get_mutable_context())
     gripper.Lock(context)
     if two_joints:
-        for joint in joints[2:]:
-            joint.Lock(context)
+        for index, joint in enumerate(joints):
+            if index not in joint_pair:
+                joint.Lock(context)
     indices = [joint.velocity_start() for joint in active]
     motor_slots = [plant.GetJointActuatorByName(joint.name(), arm).input_start()
                    for joint in active]
     command = plant.get_actuation_input_port().FixValue(context, np.zeros(len(active)))
     simulator.Initialize()
-    controller = ButtonController(start, axis, np.full(len(active), 20.))
+    controller = ButtonController(alignment, axis, np.full(len(active), 20.))
+    if two_joints:
+        controller.phase = "align"
+        controller.alignment_start = start
     reference_rotation = initial_pose.rotation().matrix()
     rows = []
     unintended_contact = False
-    for tick in range(round(7. / DT)):
+    aligned = False
+    for tick in range(round((9. if two_joints else 7.) / DT)):
         x = plant.EvalBodyPoseInWorld(context, tip)
         error = Rotation.from_matrix(reference_rotation @ x.rotation().matrix().T).as_rotvec()
         world = plant.world_frame()
@@ -200,7 +207,9 @@ def simulate(spec, meshcat=None, *, two_joints=False):
         effort = np.empty(len(active))
         effort[motor_slots] = tau
         command.GetMutableData().get_mutable_value().SetFromVector(effort)
-        rows.append(np.r_[tick * DT, travel, normal, tau, shear,
+        aligned |= two_joints and controller.phase != "align"
+        gap = axis @ (center - .004 * axis - (x @ probe_offset))
+        rows.append(np.r_[tick * DT, travel, normal, tau, (x @ probe_offset)[2], shear, gap, aligned,
                           controller.phase == "press", travel >= spec.trip])
         simulator.AdvanceTo((tick + 1) * DT)
     if meshcat is not None:
@@ -217,36 +226,40 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("z1-button-results"))
     parser.add_argument("--meshcat", action="store_true", help="Export offline 3D replays")
     parser.add_argument("--two-joints", action="store_true", help="Drive J1 and J2, lock J3 through J6")
+    parser.add_argument("--joint-pair", choices=("j1-j2", "j2-j3"))
     args = parser.parse_args()
-    names = NAMES[:2] if args.two_joints else NAMES
+    pair = (1, 2) if args.joint_pair == "j2-j3" else (
+        (0, 1) if args.two_joints or args.joint_pair else None)
+    names = NAMES if pair is None else tuple(NAMES[i] for i in pair)
     args.output.mkdir(parents=True, exist_ok=True)
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(3, len(FIXTURES), figsize=(12, 7), sharex="col")
     success = True
     for col, (name, fixture) in enumerate(FIXTURES.items()):
         meshcat = Meshcat() if args.meshcat else None
-        data, passed, unwanted = simulate(fixture, meshcat, two_joints=args.two_joints)
+        data, passed, unwanted = simulate(fixture, meshcat, joint_pair=pair)
         if meshcat is not None:
             (args.output / f"{name}.html").write_text(meshcat.StaticHtml(), encoding="utf-8")
         np.savetxt(args.output / f"{name}.csv", data, delimiter=",", comments="",
                    header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in names)
-                   + ",shear_force_n,press_phase,switch_in")
+                   + ",tool_z_m,shear_force_n,nominal_gap_m,aligned,press_phase,switch_in")
         t, travel, force = data[:, :3].T
         axes[0, col].set_title(f"{name}\n{'PASS' if passed else 'FAIL'}")
         axes[0, col].plot(t, travel * 1000)
         axes[0, col].axhline(fixture.trip * 1000, ls="--", color="gray")
         axes[1, col].plot(t, force, label="Normal")
-        axes[1, col].plot(t, data[:, -3], label="Shear", alpha=.8)
+        axes[1, col].plot(t, data[:, -5], label="Shear", alpha=.8)
         axes[1, col].axhline(12, ls="--", color="gray")
         axes[2, col].plot(t, data[:, 3:3 + len(names)])
-        for column, label, color in ((-2, "Contact detected", "#b36b00"),
+        for column, label, color in ((-3, "Aligned", "#23669a"),
+                                     (-2, "Contact detected", "#b36b00"),
                                      (-1, "Button in", "#168447")):
             hits = np.flatnonzero(data[:, column])
             if hits.size:
                 instant = t[hits[0]]
                 for ax in axes[:, col]:
                     ax.axvline(instant, color=color, ls="--", lw=1)
-                axes[0, col].text(instant, .97 if column == -2 else .84, label,
+                axes[0, col].text(instant, {-3: .97, -2: .84, -1: .71}[column], label,
                                   color=color, fontsize=8, va="top",
                                   transform=axes[0, col].get_xaxis_transform())
         axes[2, col].set_xlabel("Time (s)")
