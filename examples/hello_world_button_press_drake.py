@@ -103,6 +103,7 @@ def simulate(spec, meshcat=None, *, joint_pair=None):
         kin.GetJointByName("joint1", ka).set_angle(kc, 0.)
         kin.GetJointByName("joint2", ka).set_angle(kc, .51)
         alignment = kin.EvalBodyPoseInWorld(kc, kin.GetBodyByName("tcp_link", ka)) @ probe_offset
+        alignment = alignment + .025 * axis
         center = alignment + (.002 + .004) * axis
     else:
         center = start + (spec.gap + .004) * axis
