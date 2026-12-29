@@ -59,9 +59,10 @@ gravity compensation, and the arm's position/velocity gain behavior before
 mapping this controller's torque output to that interface. Feeding simulated
 torques into an SDK loop that adds its own feedback changes the control law.
 
-The simulated tool is a convex 85 mm × 32 mm doorstop wedge with a tapered nose
-clamped at the gripper. Its compliant hydroelastic surface contacts a rigid
-22 mm panel-button cap. The rubber modulus (2 MPa) and friction coefficients
+The simulated tool is a 3 mm thick stick-on rubber pad on the fixed jaw.
+Its 12 mm square footprint is an assumption. The pad uses compliant
+hydroelastic contact against a rigid 22 mm panel-button cap inside a single
+assembled housing. The rubber modulus (2 MPa) and friction coefficients
 (0.85 static, 0.70 dynamic) are starting assumptions for simulation. Measure
 the actual parts before treating the simulated forces as hardware predictions.
 The example uses convex hulls of

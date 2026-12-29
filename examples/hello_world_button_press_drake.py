@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 from pydrake.all import (
     AddCompliantHydroelasticProperties, AddContactMaterial, AddRigidHydroelasticProperties,
-    AddMultibodyPlantSceneGraph, Box, Convex, CoulombFriction, Cylinder, DiagramBuilder, FixedOffsetFrame,
+    AddMultibodyPlantSceneGraph, Box, CoulombFriction, Cylinder, DiagramBuilder, FixedOffsetFrame,
     JacobianWrtVariable, LinearSpringDamper, Meshcat, MeshcatVisualizer, MeshcatVisualizerParams, MultibodyPlant,
     Parser, PrismaticJoint, ProximityProperties, RigidTransform, RotationMatrix,
     Simulator, SpatialInertia, UnitInertia,
@@ -31,9 +31,9 @@ class Fixture:
 
 
 FIXTURES = {
-    "nominal": Fixture(.035, 240., .009, 0.),
-    "offset-stiff": Fixture(.053, 340., .011, .10),
-    "near-soft": Fixture(.022, 170., .013, -.08),
+    "nominal": Fixture(.035, 900., .0025, 0.),
+    "offset-stiff": Fixture(.053, 1100., .0035, .10),
+    "near-soft": Fixture(.022, 650., .0035, -.08),
 }
 
 
@@ -64,21 +64,18 @@ def simulate(spec, meshcat=None):
         joint.set_default_angle(angle)
 
     tip = plant.GetBodyByName("tcp_link", arm)
-    probe_offset = np.array([.075, 0., 0.])
-    probe_pose = RigidTransform(probe_offset)
-    # Approximate a rubber doorstop clamped by its thick end, thin end forward.
-    wedge_points = np.array([
-        [x, y, z]
-        for x, height in ((-.085, .024), (0., .008))
-        for y in (-.016, .016)
-        for z in (-.004, height - .004)
-    ]).T
-    wedge = Convex(wedge_points, "doorstop wedge")
+    # The gripper nose projects 10 mm past the URDF TCP. The pad sits on
+    # the fixed jaw, with its outer face 3 mm beyond the nose.
+    nose = np.array([.010, 0., -.010])
+    thickness = .003
+    probe_offset = nose + np.array([thickness, 0., 0.])
+    pad_pose = RigidTransform(nose + np.array([thickness / 2, 0., 0.]))
+    pad = Box(thickness, .012, .012)
     rubber = ProximityProperties()
-    AddCompliantHydroelasticProperties(.004, 2e6, rubber)
+    AddCompliantHydroelasticProperties(.001, 2e6, rubber)
     AddContactMaterial(rubber, dissipation=2., friction=CoulombFriction(.85, .70))
-    probe = plant.RegisterCollisionGeometry(tip, probe_pose, wedge, "rubber doorstop", rubber)
-    plant.RegisterVisualGeometry(tip, probe_pose, wedge, "rubber doorstop", [.14, .14, .17, 1.])
+    probe = plant.RegisterCollisionGeometry(tip, pad_pose, pad, "rubber pad", rubber)
+    plant.RegisterVisualGeometry(tip, pad_pose, pad, "rubber pad", [.14, .14, .17, 1.])
 
     # The nominal tool position for the fixed starting joint configuration
     # comes from a separate kinematic plant (the simulation plant is not finalized yet).
@@ -102,7 +99,7 @@ def simulate(spec, meshcat=None):
         SpatialInertia(.025, np.zeros(3), UnitInertia.SolidCylinder(.011, .008, [1., 0., 0.])),
     )
     slider = plant.AddJoint(PrismaticJoint("plunger_travel", frame, button.body_frame(),
-                                           [1., 0., 0.], 0., .025, 1.5))
+                                           [1., 0., 0.], 0., .009, 1.5))
     cap_shape = Cylinder(.011, .008)
     cap_pose = RigidTransform(RotationMatrix.MakeYRotation(np.pi / 2))
     plastic = ProximityProperties()
@@ -114,6 +111,20 @@ def simulate(spec, meshcat=None):
     bezel = Cylinder(.016, .032)
     housing = plant.RegisterCollisionGeometry(plant.world_body(), bezel_pose, bezel, "bezel", plastic)
     plant.RegisterVisualGeometry(plant.world_body(), bezel_pose, bezel, "bezel", [.32, .36, .40, 1.])
+    # Build the front collar as an open sleeve around the sliding red cap.
+    # It joins the rear housing without obscuring the cap during its stroke.
+    fixture_geometry = {housing}
+    for i in range(24):
+        angle = 2 * np.pi * i / 24
+        ring_rotation = RotationMatrix.MakeXRotation(angle)
+        offset = ring_rotation @ np.array([.017, .0146, 0.])
+        ring_pose = RigidTransform(R @ ring_rotation, center + R @ offset)
+        shape = Box(.029, .0032, .004)
+        name = f"collar_{i}"
+        fixture_geometry.add(plant.RegisterCollisionGeometry(
+            plant.world_body(), ring_pose, shape, name, plastic))
+        plant.RegisterVisualGeometry(plant.world_body(), ring_pose, shape, name,
+                                     [.32, .36, .40, 1.])
     plant.AddForceElement(LinearSpringDamper(
         plant.world_body(), center - .06 * axis, button, np.zeros(3),
         .06, spec.stiffness, 0.,
@@ -153,11 +164,11 @@ def simulate(spec, meshcat=None):
             if pair == {probe, cap}:
                 force = info.F_Ac_W().translational()
                 button_force += force if surface.id_M() == cap else -force
-            elif cap in pair or housing in pair:
+            elif cap in pair or fixture_geometry.intersection(pair):
                 unintended_contact = True
         for i in range(contacts.num_point_pair_contacts()):
             pair = contacts.point_pair_contact_info(i).point_pair()
-            if {cap, housing}.intersection((pair.id_A, pair.id_B)):
+            if cap in (pair.id_A, pair.id_B) or fixture_geometry.intersection((pair.id_A, pair.id_B)):
                 unintended_contact = True
         normal = axis @ button_force
         shear = np.linalg.norm(button_force - normal * axis)
