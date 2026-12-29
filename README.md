@@ -47,7 +47,7 @@ uv run --no-project --python 3.12 --with drake --with scipy --with matplotlib \
 
 Open `z1-button-results/button-force-torque.png` or the per-fixture Meshcat HTML
 replays. Each CSV records simulated time, button travel, contact force, and the
-six requested arm torques in **J1–J6 order, N·m**. Drake freezes the gripper joint
+six requested arm torques in **J1–J6 order, N·m**, plus shear force. Drake freezes the gripper joint
 and applies the six commands through the plant's actuation input. The original
 PyBullet example remains available.
 
@@ -59,7 +59,12 @@ gravity compensation, and the arm's position/velocity gain behavior before
 mapping this controller's torque output to that interface. Feeding simulated
 torques into an SDK loop that adds its own feedback changes the control law.
 
-This example exercises a simulation probe extension and uses convex hulls of
+The simulated tool is a convex 85 mm × 32 mm doorstop wedge with a tapered nose
+clamped at the gripper. Its compliant hydroelastic surface contacts a rigid
+22 mm panel-button cap. The rubber modulus (2 MPa) and friction coefficients
+(0.85 static, 0.70 dynamic) are starting assumptions for simulation. Measure
+the actual parts before treating the simulated forces as hardware predictions.
+The example uses convex hulls of
 the available OBJ geometry in place of STL collision meshes. Button force is a
 simulation observation. Hardware transfer requires a calibrated force signal
 or independently validated estimate, and a fixture switch signal. The example

@@ -6,10 +6,11 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 from pydrake.all import (
-    AddMultibodyPlantSceneGraph, Box, CoulombFriction, DiagramBuilder, FixedOffsetFrame,
+    AddCompliantHydroelasticProperties, AddContactMaterial, AddRigidHydroelasticProperties,
+    AddMultibodyPlantSceneGraph, Box, Convex, CoulombFriction, Cylinder, DiagramBuilder, FixedOffsetFrame,
     JacobianWrtVariable, LinearSpringDamper, Meshcat, MeshcatVisualizer, MeshcatVisualizerParams, MultibodyPlant,
-    Parser, PrismaticJoint, RigidTransform, RotationMatrix,
-    Simulator, SpatialInertia, Sphere, UnitInertia,
+    Parser, PrismaticJoint, ProximityProperties, RigidTransform, RotationMatrix,
+    Simulator, SpatialInertia, UnitInertia,
 )
 from scipy.spatial.transform import Rotation
 
@@ -63,13 +64,21 @@ def simulate(spec, meshcat=None):
         joint.set_default_angle(angle)
 
     tip = plant.GetBodyByName("tcp_link", arm)
-    radius = .009
-    pose = RigidTransform()
     probe_offset = np.array([.075, 0., 0.])
     probe_pose = RigidTransform(probe_offset)
-    friction = CoulombFriction(.6, .5)
-    probe = plant.RegisterCollisionGeometry(tip, probe_pose, Sphere(radius), "probe", friction)
-    plant.RegisterVisualGeometry(tip, probe_pose, Sphere(radius), "probe", [.1, .75, .3, 1.])
+    # Approximate a rubber doorstop clamped by its thick end, thin end forward.
+    wedge_points = np.array([
+        [x, y, z]
+        for x, height in ((-.085, .024), (0., .008))
+        for y in (-.016, .016)
+        for z in (-.004, height - .004)
+    ]).T
+    wedge = Convex(wedge_points, "doorstop wedge")
+    rubber = ProximityProperties()
+    AddCompliantHydroelasticProperties(.004, 2e6, rubber)
+    AddContactMaterial(rubber, dissipation=2., friction=CoulombFriction(.85, .70))
+    probe = plant.RegisterCollisionGeometry(tip, probe_pose, wedge, "rubber doorstop", rubber)
+    plant.RegisterVisualGeometry(tip, probe_pose, wedge, "rubber doorstop", [.14, .14, .17, 1.])
 
     # The nominal tool position for the fixed starting joint configuration
     # comes from a separate kinematic plant (the simulation plant is not finalized yet).
@@ -86,15 +95,25 @@ def simulate(spec, meshcat=None):
     start = initial_pose @ probe_offset
     R = RotationMatrix.MakeZRotation(spec.yaw)
     axis = R.matrix()[:, 0]
-    center = start + (spec.gap + radius + .006) * axis
+    center = start + (spec.gap + .004) * axis
     frame = plant.AddFrame(FixedOffsetFrame("fixture", plant.world_frame(), RigidTransform(R, center)))
-    button = plant.AddRigidBody("plunger", plant.AddModelInstance("button"), SpatialInertia(.08, np.zeros(3), UnitInertia.SolidBox(.012, .055, .055)))
+    button = plant.AddRigidBody(
+        "plunger", plant.AddModelInstance("button"),
+        SpatialInertia(.025, np.zeros(3), UnitInertia.SolidCylinder(.011, .008, [1., 0., 0.])),
+    )
     slider = plant.AddJoint(PrismaticJoint("plunger_travel", frame, button.body_frame(),
                                            [1., 0., 0.], 0., .025, 1.5))
-    cap = plant.RegisterCollisionGeometry(button, pose, Box(.012, .055, .055), "cap", friction)
-    plant.RegisterVisualGeometry(button, pose, Box(.012, .055, .055), "cap", [.95, .5, .12, 1.])
-    plant.RegisterVisualGeometry(plant.world_body(), RigidTransform(R, center + .045 * axis),
-                                 Box(.025, .08, .08), "fixture", [.25, .3, .4, 1.])
+    cap_shape = Cylinder(.011, .008)
+    cap_pose = RigidTransform(RotationMatrix.MakeYRotation(np.pi / 2))
+    plastic = ProximityProperties()
+    AddRigidHydroelasticProperties(.003, plastic)
+    AddContactMaterial(plastic, dissipation=.2, friction=CoulombFriction(.6, .5))
+    cap = plant.RegisterCollisionGeometry(button, cap_pose, cap_shape, "cap", plastic)
+    plant.RegisterVisualGeometry(button, cap_pose, cap_shape, "cap", [.78, .12, .12, 1.])
+    bezel_pose = RigidTransform(R @ cap_pose.rotation(), center + .046 * axis)
+    bezel = Cylinder(.016, .032)
+    housing = plant.RegisterCollisionGeometry(plant.world_body(), bezel_pose, bezel, "bezel", plastic)
+    plant.RegisterVisualGeometry(plant.world_body(), bezel_pose, bezel, "bezel", [.32, .36, .40, 1.])
     plant.AddForceElement(LinearSpringDamper(
         plant.world_body(), center - .06 * axis, button, np.zeros(3),
         .06, spec.stiffness, 0.,
@@ -126,15 +145,22 @@ def simulate(spec, meshcat=None):
             context, JacobianWrtVariable.kV, tip.body_frame(), probe_offset, world, world
         )[:, indices]
         contacts = plant.get_contact_results_output_port().Eval(context)
-        normal = 0.
-        for i in range(contacts.num_point_pair_contacts()):
-            info = contacts.point_pair_contact_info(i)
-            pair = info.point_pair()
-            if {pair.id_A, pair.id_B} == {probe, cap}:
-                force = info.contact_force()
-                normal += axis @ (force if info.bodyB_index() == button.index() else -force)
-            elif cap in (pair.id_A, pair.id_B):
+        button_force = np.zeros(3)
+        for i in range(contacts.num_hydroelastic_contacts()):
+            info = contacts.hydroelastic_contact_info(i)
+            surface = info.contact_surface()
+            pair = {surface.id_M(), surface.id_N()}
+            if pair == {probe, cap}:
+                force = info.F_Ac_W().translational()
+                button_force += force if surface.id_M() == cap else -force
+            elif cap in pair or housing in pair:
                 unintended_contact = True
+        for i in range(contacts.num_point_pair_contacts()):
+            pair = contacts.point_pair_contact_info(i).point_pair()
+            if {cap, housing}.intersection((pair.id_A, pair.id_B)):
+                unintended_contact = True
+        normal = axis @ button_force
+        shear = np.linalg.norm(button_force - normal * axis)
         travel = slider.get_translation(context)
         velocity = plant.GetVelocities(context)[indices]
         gravity = -plant.CalcGravityGeneralizedForces(context)[indices]
@@ -143,7 +169,7 @@ def simulate(spec, meshcat=None):
         effort = np.empty(6)
         effort[motor_slots] = tau
         command.GetMutableData().get_mutable_value().SetFromVector(effort)
-        rows.append(np.r_[tick * DT, travel, normal, tau])
+        rows.append(np.r_[tick * DT, travel, normal, tau, shear])
         simulator.AdvanceTo((tick + 1) * DT)
     if meshcat is not None:
         visualizer.StopRecording()
@@ -169,20 +195,22 @@ def main():
         if meshcat is not None:
             (args.output / f"{name}.html").write_text(meshcat.StaticHtml(), encoding="utf-8")
         np.savetxt(args.output / f"{name}.csv", data, delimiter=",", comments="",
-                   header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in NAMES))
+                   header="time_s,travel_m,force_n," + ",".join(f"{n}_nm" for n in NAMES) + ",shear_force_n")
         t, travel, force = data[:, :3].T
         axes[0, col].set_title(f"{name}\n{'PASS' if passed else 'FAIL'}")
         axes[0, col].plot(t, travel * 1000)
         axes[0, col].axhline(fixture.trip * 1000, ls="--", color="gray")
-        axes[1, col].plot(t, force)
+        axes[1, col].plot(t, force, label="Normal")
+        axes[1, col].plot(t, data[:, -1], label="Shear", alpha=.8)
         axes[1, col].axhline(12, ls="--", color="gray")
-        axes[2, col].plot(t, data[:, 3:])
+        axes[2, col].plot(t, data[:, 3:9])
         axes[2, col].set_xlabel("Time (s)")
         print(f"{name}: {'PASS' if passed else 'FAIL'}, travel {travel.max()*1000:.2f} mm, "
               f"peak force {force.max():.2f} N, unintended contact={unwanted}")
         success &= passed
-    for row, label in enumerate(("Button travel (mm)", "Normal force (N)", "J1–J6 torque (N·m)")):
+    for row, label in enumerate(("Button travel (mm)", "Contact force (N)", "J1–J6 torque (N·m)")):
         axes[row, 0].set_ylabel(label)
+    axes[1, -1].legend(fontsize=8)
     axes[2, -1].legend(NAMES, fontsize=8, ncol=2)
     fig.tight_layout()
     fig.savefig(args.output / "button-force-torque.png", dpi=170)
